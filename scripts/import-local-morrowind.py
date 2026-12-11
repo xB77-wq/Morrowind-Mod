@@ -53,6 +53,12 @@ with tempfile.TemporaryDirectory(dir=output) as staging:
                 raise ValueError(f"Incorrect header: {name}")
             stream.seek(0)
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        expected_hash = {
+            "Morrowind.esm": "5c3c8c2cbd20e25901b59b3ece33d36b7ef0e3d60ad8d11828bcc61a5ead1647",
+            "Morrowind.bsa": "3dcd5e6bfa08245521a53374bf733ee5c920df49103898a15aa31144ad64cf48",
+        }[name]
+        if digest != expected_hash:
+            raise ValueError(f"SHA-256 mismatch: {name}")
         records.append({"name": name, "size": size, "sha256": digest})
     for item in records:
         (work / item["name"]).rename(output / item["name"])
