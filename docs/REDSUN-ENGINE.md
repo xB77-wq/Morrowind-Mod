@@ -25,4 +25,16 @@ Archive includes Windows executables, runtime DLLs, engine resources in resource
 4. Configure an isolated profile with locally authorized game data. Start with vanilla Morrowind, then add the expansions and each intended mod separately. Some custom QA features may require companion mods; only add them in separate compatibility tests.
 5. Capture genuine engine screenshots and logs. Record engine hash, content load order, resolution, camera position and test outcome. Never label an upstream Linux screenshot as a custom Windows render.
 
-Native Linux OpenMW remains the cloud renderer until the custom Windows build is qualified separately using a suitable Windows runner or Wine environment. This report is static archive inspection only. Neither the supplied executable nor its companion mod scripts were run. No uploaded binary or personal data is committed.
+RedSun is the primary runtime target. Upstream native Linux OpenMW is secondary and cannot satisfy RedSun visual acceptance. This report is static archive inspection only. Neither the supplied executable nor its companion mod scripts were run. No uploaded binary or personal data is committed.
+
+## Primary Windows test workflow
+
+Attach the unchanged RedSun.OpenMW.7z to the same controlled private release `clean-game-v1` described in GAME-DATA.md. Then run https://github.com/xB77-wq/Morrowind-Mod/actions/workflows/redsun-render.yml. It uses a disposable Windows runner and the existing render-data credentials only for the download. The test verifies both archives, reconstructs the original base-game data, stages a fresh engine with only the executable, runtime DLLs, plugin directories and nested engine resources, creates a clean profile and attempts a native F12 screenshot of Seyda Neen. No old mod list or saved game is used. Only a result JSON and, if captured, an engine-generated candidate screenshot are published. Visually inspect the screenshot before calling the cell render successful. Hosted Windows graphics and interactive desktop support are unqualified; a failed screenshot is a failed or inconclusive test, not a render.
+
+For local Windows with Python 3.11+ and 7-Zip on PATH (use a new output directory):
+
+```powershell
+python scripts/redsun-test.py "C:\Backups\RedSun.OpenMW.7z" "C:\Games\Morrowind\Data Files" "C:\Tests\RedSun-Clean" --launch
+````
+
+F12 captures screenshots locally. The existing installation and saves are not modified. Without --launch or --smoke, the script only prepares the isolated profile. The exact custom executable is pinned; update the hashes intentionally when a different build is supplied. Actual runtime, graphics, and required companion compatibility have not yet been verified.
