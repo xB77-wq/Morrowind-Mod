@@ -1,0 +1,26 @@
+name: Native modding toolchain
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-toolchain
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install upstream tools
+        run: bash scripts/bootstrap-linux.sh
+      - name: Validate toolchain
+        run: bash scripts/validate-linux.sh
+      - name: Save validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-evidence
+          path: reports/
+          retention-days: 3
+          if-no-files-found: warn
