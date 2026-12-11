@@ -38,3 +38,7 @@ python scripts/redsun-test.py "C:\Backups\RedSun.OpenMW.7z" "C:\Games\Morrowind\
 ````
 
 F12 captures screenshots locally. The existing installation and saves are not modified. Without --launch or --smoke, the script only prepares the isolated profile. The exact custom executable is pinned; update the hashes intentionally when a different build is supplied. Actual runtime, graphics, and required companion compatibility have not yet been verified.
+
+## Existing Windows installation: local test without Python
+
+Download scripts/RedSun-Local-Test.ps1 from this repository. Open it with Windows PowerShell (5.1 or later) after reviewing the script and permitting it under your normal local execution policy. Select the installed RedSun directory and original Morrowind Data Files directory. The launcher requires the supplied executable hash, copies only base-game masters/archive and required engine files to a new LocalAppData test directory, and records the actual game-data hashes. It uses a fresh base-game-only profile, no inherited saves or plugins. Press F12 in-game and exit normally. Return only the result JSON and screenshot(s). The screenshot requires visual review. The script can also stage without launching via -PrepareOnly. No Python is required. If resources are still compressed, 7-Zip must be installed. The local script has been reviewed against the supplied package layout but has not executed on Windows. Cloud workflow still requires the private release and environment setup.
