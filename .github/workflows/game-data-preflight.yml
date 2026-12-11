@@ -1,0 +1,43 @@
+name: Controlled game-data preflight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: controlled-game-data
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1492610340'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: render-data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install archive utilities
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y p7zip-full
+      - name: Fetch authorized private backup
+        env:
+          GH_TOKEN: ${{ secrets.GAME_DATA_READ_TOKEN }}
+          ASSET_REPO: ${{ vars.GAME_DATA_REPO }}
+        run: |
+          set -euo pipefail
+          test -n "$GH_TOKEN" || { echo "Missing render-data secret"; exit 1; }
+          test -n "$ASSET_REPO" || { echo "Missing GAME_DATA_REPO variable"; exit 1; }
+          [[ "$(gh api "repos/$ASSET_REPO" --jq '.private')" == true ]] || { echo "Backup repository must be private"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/game-backup"
+          gh release download clean-game-v1 --repo "$ASSET_REPO" --pattern Morrowind_game_files.zip --dir "$RUNNER_TEMP/game-backup"
+      - name: Verify and reconstruct locally
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/game-backup"
+          echo 'e289e1f47178c7b305211069c97ac36a3e7c02c8c26ad85d86737e1f59c979f3  Morrowind_game_files.zip' | sha256sum -c -
+          python3 "$GITHUB_WORKSPACE/scripts/import-local-morrowind.py" Morrowind_game_files.zip --output "$RUNNER_TEMP/game-data/Data Files"
+          echo "Base-game asset preflight complete; no OpenMW runtime test has run."
+      - name: Remove game data
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/game-backup" "$RUNNER_TEMP/game-data"
