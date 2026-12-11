@@ -34,9 +34,15 @@ def main():
     archive, data, root = a.archive.resolve(strict=True), a.data.resolve(strict=True), a.output.resolve()
     if digest(archive) != ARCHIVE_SHA:
         raise SystemExit("Unexpected RedSun archive checksum")
-    for n in ("Morrowind.esm", "Morrowind.bsa"):
+    expected_data = {
+        "Morrowind.esm": "5c3c8c2cbd20e25901b59b3ece33d36b7ef0e3d60ad8d11828bcc61a5ead1647",
+        "Morrowind.bsa": "3dcd5e6bfa08245521a53374bf733ee5c920df49103898a15aa31144ad64cf48",
+    }
+    for n, expected in expected_data.items():
         if not (data / n).is_file():
             raise SystemExit("Missing base-game asset: " + n)
+        if digest(data / n) != expected:
+            raise SystemExit("Base-game asset checksum differs from reference: " + n)
     if root.exists():
         raise SystemExit("Choose a new test directory")
     root.mkdir(parents=True)
@@ -55,7 +61,17 @@ def main():
         subprocess.run([a.sevenzip, "x", "-y", "-o" + str(engine), str(staging / "resources.7z")], check=True, stdout=subprocess.DEVNULL)
         fallback = [s for s in (staging / "openmw.cfg").read_text(encoding="utf-8-sig").splitlines() if s.startswith("fallback=")]
     resources = engine / "resources"
-    if not (resources / "vfs").is_dir() or not fallback:
+    required_dlls = ("OpenAL32.dll", "SDL2.dll", "MyGUIEngine.dll", "osg.dll", "osgViewer.dll", "OpenThreads.dll", "avcodec-62.dll")
+    dll_names = {p.name.lower() for p in engine.glob("*.dll")}
+    missing = [n for n in required_dlls if n.lower() not in dll_names]
+    if missing:
+        raise SystemExit("Missing packaged runtime DLLs: " + ", ".join(missing))
+    if a.smoke or a.launch:
+        system32 = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+        for n in ("MSVCP140.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll"):
+            if not (system32 / n).is_file() and n.lower() not in dll_names:
+                raise SystemExit("Install Microsoft Visual C++ x64 Redistributable: missing " + n)
+    if not (resources / "vfs").is_dir() or not (resources / "vfs-mw").is_dir() or not fallback:
         raise SystemExit("Incomplete engine resources/configuration")
     profile, user = root / "profile", root / "userdata"
     profile.mkdir()
