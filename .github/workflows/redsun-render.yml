@@ -1,0 +1,62 @@
+name: RedSun Windows render smoke test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: redsun-render
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main' && github.repository_id == '1492610340'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    environment: render-data
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve authorized backups
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GAME_DATA_READ_TOKEN }}
+          ASSET_REPO: ${{ vars.GAME_DATA_REPO }}
+        run: |
+          if (!$env:GH_TOKEN -or !$env:ASSET_REPO) { throw 'Configure render-data first' }
+          $private = gh api "repos/$env:ASSET_REPO" --jq '.private'
+          if ($LASTEXITCODE -ne 0 -or $private -ne 'true') { throw 'Private backup required' }
+          $dir = Join-Path $env:RUNNER_TEMP 'redsun-backups'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          gh release download clean-game-v1 --repo $env:ASSET_REPO --pattern Morrowind_game_files.zip --pattern RedSun.OpenMW.7z --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw 'Backup download failed' }
+      - name: Prepare isolated game data
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'redsun-backups'
+          $zip = Join-Path $dir 'Morrowind_game_files.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne 'e289e1f47178c7b305211069c97ac36a3e7c02c8c26ad85d86737e1f59c979f3') { throw 'Game backup checksum mismatch' }
+          $env:Path += ';C:\Program Files\7-Zip'
+          python scripts/import-local-morrowind.py $zip --output "$env:RUNNER_TEMP\redsun-data"
+          if ($LASTEXITCODE -ne 0) { throw 'Game import failed' }
+      - name: Run custom engine and request native screenshot
+        shell: pwsh
+        run: |
+          $env:Path += ';C:\Program Files\7-Zip'
+          python scripts/redsun-test.py "$env:RUNNER_TEMP\redsun-backups\RedSun.OpenMW.7z" "$env:RUNNER_TEMP\redsun-data" "$env:RUNNER_TEMP\redsun-test" --smoke
+          if ($LASTEXITCODE -ne 0) { throw 'RedSun runtime smoke test did not capture a screenshot' }
+      - name: Publish only test status and engine screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: redsun-render-evidence
+          path: ${{ runner.temp }}/redsun-test/evidence/
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Remove private inputs and test installation
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($n in 'redsun-backups','redsun-data','redsun-test') {
+            $p = Join-Path $env:RUNNER_TEMP $n
+            if (Test-Path $p) { Remove-Item -Recurse -Force $p }
+          }
